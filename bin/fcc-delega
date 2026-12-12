@@ -1,0 +1,55 @@
+#!/bin/zsh
+# fcc-delega: delega un compito meccanico su file a Free Claude Code (FCC).
+# Uso: fcc-delega <cartella> "<compito>" [modello]
+#   es: fcc-delega ~/Documents/Progetto/foto "Rinomina i jpg in progetto-01, 02... per data"
+#   modello opzionale: un id FCC, es. openai/gpt-6.2-sol (default: quello impostato nell'Admin FCC)
+#   alias: ultra = Nemotron 3 Ultra 550B (ragionamento pesante, contesto 1M, più lento)
+set -e
+
+DIR="$1"; TASK="$2"; MODEL="${3:-}"
+[ "$MODEL" = "ultra" ] && MODEL="anthropic/nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+if [ -z "$DIR" ] || [ -z "$TASK" ]; then
+  echo 'Uso: fcc-delega <cartella> "<compito>" [modello]'; exit 1
+fi
+[ -d "$DIR" ] || { echo "Cartella non trovata: $DIR"; exit 1; }
+ABS="$(cd "$DIR" && pwd)"
+case "$ABS" in
+  "$HOME"|"/"|"$HOME/Documents"|"$HOME/Desktop"|"$HOME/Downloads")
+    echo "Per sicurezza non lavoro su $ABS: indica una sottocartella di progetto."; exit 1 ;;
+esac
+
+# Launcher di FCC (installato con Free Claude Code)
+FCC_CLAUDE="$(command -v fcc-claude || true)"
+[ -z "$FCC_CLAUDE" ] && [ -x "$HOME/.local/bin/fcc-claude" ] && FCC_CLAUDE="$HOME/.local/bin/fcc-claude"
+[ -n "$FCC_CLAUDE" ] || { echo "Free Claude Code non trovato (manca fcc-claude): installalo prima."; exit 1; }
+
+# Avvia FCC se non risponde
+if ! curl -s -o /dev/null --max-time 2 http://127.0.0.1:8082/v1/models; then
+  echo "Avvio Free Claude Code..."
+  open -a "$HOME/Applications/Free Claude Code.app" 2>/dev/null || open -a "Free Claude Code" 2>/dev/null || true
+  for i in {1..40}; do
+    curl -s -o /dev/null --max-time 2 http://127.0.0.1:8082/v1/models && break
+    sleep 1
+  done
+fi
+curl -s -o /dev/null --max-time 2 http://127.0.0.1:8082/v1/models || { echo "FCC non risponde sulla porta 8082."; exit 1; }
+
+mkdir -p "$HOME/.fcc/logs"
+LOG="$HOME/.fcc/logs/delega-$(date +%Y%m%d-%H%M%S).log"
+
+PROMPT="$TASK
+
+Regole: lavora solo dentro questa cartella ($ABS). Non cancellare file: se serve, spostali in una sottocartella _scarti. Alla fine scrivi un riepilogo breve: cosa hai fatto, quanti file, eventuali problemi."
+
+ARGS=(-p "$PROMPT"
+  --permission-mode acceptEdits
+  --allowedTools "Read" "Write" "Edit" "Glob" "Grep"
+    "Bash(ls:*)" "Bash(mv:*)" "Bash(cp:*)" "Bash(mkdir:*)" "Bash(sips:*)"
+    "Bash(python3:*)" "Bash(file:*)" "Bash(wc:*)" "Bash(head:*)"
+  --max-turns 60)
+[ -n "$MODEL" ] && ARGS+=(--model "$MODEL")
+
+cd "$ABS"
+echo "== fcc-delega $(date) | cartella: $ABS | modello: ${MODEL:-default}" | tee "$LOG"
+"$FCC_CLAUDE" "${ARGS[@]}" 2>&1 | tee -a "$LOG"
+echo "== log: $LOG"

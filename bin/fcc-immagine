@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""fcc-immagine: genera un'immagine con FLUX 3 Klein (fallback FLUX.1 schnell; NVIDIA, gratis) e la salva in locale.
+
+Uso: fcc-immagine <cartella> "<prompt in inglese>" [formato] [nome]
+  formato: quadrato (1024x1024, default) | post (4:5, 896x1120) | story (9:16, 768x1344) | orizzontale (16:9, 1344x768)
+  nome: nome file senza estensione (default: immagine-AAAAMMGG-HHMMSS)
+La chiave è letta da ~/.fcc/image.env (NVIDIA_IMAGE_API_KEY=...). Non viene mai stampata.
+"""
+import base64, datetime, json, pathlib, re, sys, urllib.error, urllib.request
+
+FORMATI = {"quadrato": (1024, 1024), "post": (896, 1120), "story": (768, 1344), "orizzontale": (1344, 768)}
+URLS = ["https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein",
+        "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell"]
+HOME = pathlib.Path.home()
+BLOCKED = {HOME, pathlib.Path("/"), HOME / "Documents", HOME / "Desktop", HOME / "Downloads"}
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    cartella = pathlib.Path(sys.argv[1]).expanduser().resolve()
+    prompt = sys.argv[2]
+    formato = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else "quadrato"
+    nome = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else "immagine-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    nome = re.sub(r"[^A-Za-z0-9._-]+", "-", nome).strip("-") or "immagine"
+
+    if formato not in FORMATI:
+        sys.exit(f"Formato non valido: {formato}. Usa: {', '.join(FORMATI)}")
+    if cartella in BLOCKED or HOME not in cartella.parents:
+        sys.exit(f"Per sicurezza salvo solo in una sottocartella di progetto, non in {cartella}.")
+    cartella.mkdir(parents=True, exist_ok=True)
+
+    env = HOME / ".fcc" / "image.env"
+    try:
+        key = next(l.split("=", 1)[1].strip() for l in env.read_text().splitlines()
+                   if l.startswith("NVIDIA_IMAGE_API_KEY="))
+    except (FileNotFoundError, StopIteration):
+        sys.exit("Chiave mancante: aggiungi NVIDIA_IMAGE_API_KEY=... in ~/.fcc/image.env")
+
+    w, h = FORMATI[formato]
+    body = {"prompt": prompt, "width": w, "height": h}
+    d, errori = None, []
+    for url in URLS:
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
+            "Authorization": f"Bearer {key}", "Accept": "application/json", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                d = json.load(r)
+            modello = url.rsplit("/", 1)[-1]
+            break
+        except urllib.error.HTTPError as e:
+            errori.append(f"{url.rsplit('/', 1)[-1]}: HTTP {e.code} {e.read()[:200].decode(errors='replace')}")
+        except Exception as e:
+            errori.append(f"{url.rsplit('/', 1)[-1]}: {type(e).__name__} {e}")
+    if d is None:
+        sys.exit("Generazione fallita:\n" + "\n".join(errori))
+
+    art = (d.get("artifacts") or [{}])[0]
+    if art.get("finishReason") not in (None, "SUCCESS") or not art.get("base64"):
+        sys.exit(f"Immagine non generata (finishReason={art.get('finishReason')}). Il prompt potrebbe essere stato filtrato.")
+    dest = cartella / f"{nome}.jpg"
+    i = 2
+    while dest.exists():
+        dest = cartella / f"{nome}-{i}.jpg"
+        i += 1
+    dest.write_bytes(base64.b64decode(art["base64"]))
+    print(f"Salvata: {dest} ({w}x{h}, {formato}, {modello})")
+
+
+if __name__ == "__main__":
+    main()

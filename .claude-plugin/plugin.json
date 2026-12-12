@@ -1,0 +1,6 @@
+{
+  "name": "fcc-delega",
+  "version": "0.1.0",
+  "description": "Delega a Free Claude Code (modelli gratuiti NVIDIA, tra cui Nemotron 3 Ultra, o GPT) i compiti meccanici su file locali e genera immagini gratis con FLUX, per risparmiare token Claude",
+  "mcpServers": "./.mcp.json"
+}

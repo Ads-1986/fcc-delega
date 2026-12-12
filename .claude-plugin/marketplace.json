@@ -1,0 +1,5 @@
+{
+  "name": "fcc-delega",
+  "owner": { "name": "Ads-1986" },
+  "plugins": [{ "name": "fcc-delega", "source": "./", "description": "Delega a Free Claude Code i compiti meccanici su file locali; immagini gratis con FLUX" }]
+}
