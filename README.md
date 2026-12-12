@@ -9,7 +9,11 @@ Plugin per Claude Code: delega a **Free Claude Code** (modelli gratuiti NVIDIA, 
 - **Script** `bin/fcc-delega` e `bin/fcc-immagine`, con protezioni: niente lavoro su home/Documents/Desktop/Downloads interi, nessun file cancellato, log in `~/.fcc/logs/`.
 
 ## Requisiti
-- macOS con Free Claude Code installato (launcher `fcc-claude`, proxy su `127.0.0.1:8082`).
+- macOS con **Free Claude Code** (pacchetto PyPI `free-claude-code`), installato con:
+  ```
+  uv tool install free-claude-code
+  ```
+  Poi configuralo dalla sua app/Admin con la tua chiave NVIDIA NIM (gratuita su build.nvidia.com). Deve rispondere su `127.0.0.1:8082` e fornire il comando `fcc-claude`.
 - `uv` per il connettore MCP.
 - Per le immagini: chiave NVIDIA in `~/.fcc/image.env` → `NVIDIA_IMAGE_API_KEY=...` (mai nel repository).
 
